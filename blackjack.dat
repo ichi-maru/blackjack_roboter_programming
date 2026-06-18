@@ -35,9 +35,9 @@ DECL INT humanDiff
 ; Both turns pull from this one sequence in call order.
 ; A value of 0 simulates a 'not found' / unreadable die.
 ;=====================================================================
-DECL INT SIM_DICE[20]
-DECL INT SIM_N ; how many entries are valid
-DECL INT SIM_IDX ; next entry to read
+DECL INT SIM_DICE[20] ;phase one declaration
+DECL INT SIM_N ; how many entries are valid, phase 1
+DECL INT SIM_IDX ; next entry to read, phase 1
 DECL INT LAST_DIE ; last value handed out (watch in monitor)
 DECL BASIS_SUGG_T LAST_BASIS={POINT1[] "P3                      ",POINT2[] "P3                      ",CP_PARAMS[] "CPDAT2                  ",PTP_PARAMS[] "PDAT2                   ",CONT[] "                        ",CP_VEL[] "0.6                     ",PTP_VEL[] "100                     ",SYNC_PARAMS[] "SYNCDAT                 ",SPL_NAME[] "S0                      ",A_PARAMS[] "ADAT0                   "}
 DECL E6POS XP1={X 477.819366,Y 184.488083,Z -0.141752750,A -148.828583,B 88.8387222,C -148.122604,S 2,T 11,E1 0.0,E2 0.0,E3 0.0,E4 0.0,E5 0.0,E6 0.0}

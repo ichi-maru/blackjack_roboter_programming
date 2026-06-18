@@ -1,0 +1,46 @@
+&ACCESS RVP
+&PARAM EDITMASK = *
+&PARAM TEMPLATE = C:\KRC\Roboter\Template\vorgabe
+DEFDAT blackjack
+;FOLD EXTERNAL DECLARATIONS;%{PE}%MKUKATPBASIS,%CEXT,%VCOMMON,%P
+;FOLD BASISTECH EXT;%{PE}%MKUKATPBASIS,%CEXT,%VEXT,%P
+EXT  BAS (BAS_COMMAND  :IN,REAL  :IN )
+DECL INT SUCCESS
+;ENDFOLD (BASISTECH EXT)
+;FOLD USER EXT;%{E}%MKUKATPUSER,%CEXT,%VEXT,%P
+;Make your modifications here
+;ENDFOLD (USER EXT)
+;ENDFOLD (EXTERNAL DECLARATIONS)
+
+;=====================================================================
+; MODULE-GLOBAL DATA
+; (must live here, not in the .src DEF, so the subprograms can see it)
+;=====================================================================
+
+;--- game rules ------------------------------------------------------
+DECL INT TARGET      = 21      ; bust if a total goes above this
+DECL INT ROBOT_STAND = 18      ; robot keeps rolling while total < this
+DECL INT MAX_ROLLS   = 12      ; safety cap (set high; not a game rule)
+
+;--- running game state ---------------------------------------------
+DECL INT robotTotal
+DECL INT humanTotal
+DECL INT robotDiff
+DECL INT humanDiff
+
+;--- taught positions (TEACH these before running motions) ----------
+; XHOME is the standard system home and already exists.
+DECL E6POS XP1                 ; safe height a few cm ABOVE the dice (PTP, also return point)
+DECL E6POS XP2                 ; dice position where the gripper grips (LIN from XP1)
+DECL E6POS XP3                 ; above the tray, centred, pre-angled (drop point, PTP)
+
+;=====================================================================
+; PHASE-1 SIMULATION DATA  (camera disabled)
+; Both turns pull from this one sequence in call order.
+; A value of 0 simulates a 'not found' / unreadable die.
+;=====================================================================
+DECL INT SIM_DICE[20]
+DECL INT SIM_N                 ; how many entries are valid
+DECL INT SIM_IDX               ; next entry to read
+DECL INT LAST_DIE              ; last value handed out (watch in monitor)
+ENDDAT

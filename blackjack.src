@@ -1,0 +1,266 @@
+&ACCESS RVP
+&PARAM EDITMASK = *
+&PARAM TEMPLATE = C:\KRC\Roboter\Template\vorgabe
+DEF blackjack( )
+;=====================================================================
+; DICE BLACKJACK  -  KUKA KRC4   *** PHASE 1: CAMERA DISABLED ***
+;
+; The camera is replaced by a preset sequence (SIM_DICE in the .dat).
+; All EKI calls are commented out. The real camera code is preserved
+; as comments inside ReadDie() - uncomment it for phase 2.
+;
+; Shared game state + the test sequence live in blackjack.dat.
+;
+; TEACH before running motions: XP1 (above dice), XP2 (dice grip), XP3 (above tray, angled)
+;   (XHOME is the system home and already exists)
+;
+; IO MAP:
+;   $IN[1]  = switch 1  (TRUE = human goes first)
+;   $IN[2]  = switch 2  (TRUE = human stands)
+;   $IN[3]  = confirm   (human placed die back / ready)
+;   $OUT[1] = LED1      (human wins / robot loses)
+;   $OUT[2] = LED2      (human loses / robot wins)
+;   $OUT[7],$OUT[8]     = gripper
+;=====================================================================
+
+;FOLD INI;%{PE}
+  ;FOLD BASISTECH INI
+    GLOBAL INTERRUPT DECL 3 WHEN $STOPMESS==TRUE DO IR_STOPM ( )
+    INTERRUPT ON 3
+    BAS (#INITMOV,0 )
+  ;ENDFOLD (BASISTECH INI)
+  ;FOLD USER INI
+    ;Make your modifications here
+  ;ENDFOLD (USER INI)
+;ENDFOLD (INI)
+
+;--- reset game state ------------------------------------------------
+robotTotal = 0
+humanTotal = 0
+$OUT[1]    = FALSE
+$OUT[2]    = FALSE
+
+;=====================================================================
+; PHASE-1 TEST SEQUENCE  --  edit freely to drive different scenarios.
+; Pulled in CALL ORDER across both turns (depends on who goes first).
+;
+; Default below (robot first): robot draws 6,6,6 -> stands on 18.
+; Then the human draws 5,5,5,2,... and stands when you set $IN[2].
+;
+; Try:  {6,6,4,6,...}  -> robot busts (6,12,16, then 6 = 22)
+;       put a 0 somewhere -> simulates an unreadable die (re-roll)
+;=====================================================================
+SIM_IDX = 1
+SIM_N   = 10
+SIM_DICE[1]  = 6
+SIM_DICE[2]  = 6
+SIM_DICE[3]  = 6
+SIM_DICE[4]  = 5
+SIM_DICE[5]  = 5
+SIM_DICE[6]  = 5
+SIM_DICE[7]  = 2
+SIM_DICE[8]  = 3
+SIM_DICE[9]  = 4
+SIM_DICE[10] = 1
+
+GripOpen()
+SPTP XHOME
+
+;--- camera link (DISABLED for phase 1) ------------------------------
+; RET = EKI_INIT("benjamin")
+; RET = EKI_OPEN("benjamin")
+
+;--- decide order (switch 1) -----------------------------------------
+IF $IN[1] THEN
+   HumanTurn()
+   RobotTurn()
+ELSE
+   RobotTurn()
+   HumanTurn()
+ENDIF
+
+;=====================================================================
+; RESULT  -  resolve busts FIRST, then compare distance from 21
+;=====================================================================
+robotDiff = TARGET - robotTotal      ; <0 = bust
+humanDiff = TARGET - humanTotal
+
+IF (robotDiff < 0) AND (humanDiff < 0) THEN
+   MsgNotify("Both bust")
+   $OUT[1] = TRUE
+   $OUT[2] = TRUE
+ELSE
+   IF (robotDiff < 0) THEN                 ; only robot bust -> robot loses
+      MsgNotify("Robot bust - human wins")
+      $OUT[1] = TRUE
+      ShakeHead()
+   ELSE
+      IF (humanDiff < 0) THEN              ; only human bust -> robot wins
+         MsgNotify("Human bust - robot wins")
+         $OUT[2] = TRUE
+         Nod()
+      ELSE
+         IF (robotDiff > humanDiff) THEN   ; robot further from 21 -> loses
+            MsgNotify("Human wins")
+            $OUT[1] = TRUE
+            ShakeHead()
+         ELSE
+            IF (robotDiff < humanDiff) THEN ; robot closer to 21 -> wins
+               MsgNotify("Robot wins")
+               $OUT[2] = TRUE
+               Nod()
+            ELSE                            ; equal -> draw
+               MsgNotify("Draw")
+               $OUT[1] = TRUE
+               $OUT[2] = TRUE
+            ENDIF
+         ENDIF
+      ENDIF
+   ENDIF
+ENDIF
+
+;--- camera link (DISABLED for phase 1) ------------------------------
+; RET = EKI_CLOSE("benjamin")
+; RET = EKI_CLEAR("benjamin")
+
+SPTP XHOME
+END
+
+
+;=====================================================================
+; SUBPROGRAMS
+;=====================================================================
+
+;---------------------------------------------------------------------
+; RobotTurn : hit while under ROBOT_STAND, stop on bust/stand.
+;   Human returns the die to XDICEHOME and presses $IN[3] between rolls.
+;---------------------------------------------------------------------
+DEF RobotTurn()
+   DECL INT  i, v
+   DECL BOOL ok
+   MsgNotify("Robot turn")
+   FOR i = 1 TO MAX_ROLLS
+      RobotRoll()                          ; pick from XDICEHOME, drop in tray
+      WAIT SEC 0.5                         ; let the die settle
+      ReadDie(v, ok)
+      IF ok THEN
+         robotTotal = robotTotal + v
+      ELSE
+         MsgNotify("Die not read - re-rolling")
+      ENDIF
+      IF (TARGET - robotTotal < 0) THEN    ; bust
+         EXIT
+      ENDIF
+      IF (robotTotal >= ROBOT_STAND) THEN  ; stand
+         EXIT
+      ENDIF
+      MsgNotify("Place the die back, press confirm")
+      WAIT FOR $IN[3]
+      WAIT FOR NOT $IN[3]                  ; wait for release (edge)
+   ENDFOR
+   SPTP XHOME                              ; clear the camera view
+END
+
+;---------------------------------------------------------------------
+; HumanTurn : human rolls by hand; 5 s window per roll; $IN[2] = stand.
+;---------------------------------------------------------------------
+DEF HumanTurn()
+   DECL INT  v
+   DECL BOOL ok
+   MsgNotify("Human turn")
+   LOOP
+      MsgNotify("You have 5 seconds to roll")
+      WAIT SEC 5                           ; shorten to 1 for faster desk tests
+      ReadDie(v, ok)
+      IF ok THEN
+         humanTotal = humanTotal + v
+      ELSE
+         MsgNotify("Could not read - roll again")
+      ENDIF
+      IF (TARGET - humanTotal < 0) THEN    ; bust -> turn ends
+         EXIT
+      ENDIF
+      IF $IN[2] THEN                        ; switch 2 = stand
+         EXIT
+      ENDIF
+      MsgNotify("Roll again")
+   ENDLOOP
+END
+
+;---------------------------------------------------------------------
+; ReadDie : PHASE 1 returns the next preset value (no camera).
+;---------------------------------------------------------------------
+DEF ReadDie(val :OUT, ok :OUT)
+   DECL INT  val
+   DECL BOOL ok
+
+   ;=== PHASE-1 SIMULATION =========================================
+   IF (SIM_IDX > SIM_N) THEN
+      val = 0
+      ok  = FALSE
+      MsgNotify("SIM: sequence exhausted (not found)")
+   ELSE
+      val     = SIM_DICE[SIM_IDX]
+      SIM_IDX = SIM_IDX + 1
+      ok      = (val >= 1) AND (val <= 6)   ; a 0 simulates 'not found'
+   ENDIF
+   LAST_DIE = val                           ; watch this in the monitor
+   ;================================================================
+
+   ;=== PHASE-2 REAL CAMERA CODE (uncomment, and re-enable EKI in main)
+   ; DECL EKI_STATUS R
+   ; DECL REAL fFound, fVal
+   ; R = EKI_ClearBuffer("benjamin", "Sensor")
+   ; R = EKI_SEND("benjamin", "Dummynachricht>")
+   ; REPEAT
+   ;    R = EKI_CheckBuffer("benjamin", "Sensor/Result/value")
+   ; UNTIL (R.Buff > 0)
+   ; R = EKI_GetReal("benjamin", "Sensor/Result/found", fFound)
+   ; R = EKI_GetReal("benjamin", "Sensor/Result/value", fVal)
+   ; ok  = (fFound > 0.5) AND (fVal >= 0.5) AND (fVal <= 6.5)
+   ; val = fVal
+   ;================================================================
+END
+
+;---------------------------------------------------------------------
+; RobotRoll : pick the die at XDICEHOME, carry to the tray, drop it.
+;---------------------------------------------------------------------
+DEF RobotRoll()
+   SPTP XP1          ; safe height above the dice
+   SLIN XP2          ; down to the dice
+   GripClose()
+   SLIN XP1          ; back up to safe height
+   SPTP XP3          ; above the tray (already angled)
+   GripOpen()        ; release -> die drops into the tray
+   SPTP XP1          ; return to safe height, ready for the next die
+END
+
+;---------------------------------------------------------------------
+; Gripper
+;---------------------------------------------------------------------
+DEF GripClose()
+   $OUT[7] = FALSE
+   $OUT[8] = TRUE
+   WAIT SEC 1
+END
+
+DEF GripOpen()
+   $OUT[8] = FALSE
+   $OUT[7] = TRUE
+   WAIT SEC 1
+END
+
+;---------------------------------------------------------------------
+; Gestures  -  run from a safe pose (e.g. XHOME)
+;---------------------------------------------------------------------
+DEF Nod()
+   SPTP_REL {A5 15}
+   SPTP_REL {A5 -30}
+   SPTP_REL {A5 15}
+END
+
+DEF ShakeHead()
+   SPTP_REL {A6 25}
+   SPTP_REL {A6 -50}
+   SPTP_REL {A6 25}
+END

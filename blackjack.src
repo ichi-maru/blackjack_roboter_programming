@@ -1,6 +1,8 @@
 &ACCESS RVP
+&REL 23
 &PARAM EDITMASK = *
 &PARAM TEMPLATE = C:\KRC\Roboter\Template\vorgabe
+&PARAM DISKPATH = KRC:\R1\Program\G4_AlexiRaphiSafi
 DEF blackjack( )
 ;=====================================================================
 ; DICE BLACKJACK  -  KUKA KRC4   *** PHASE 1: CAMERA DISABLED ***
@@ -125,8 +127,6 @@ ENDIF
 
 SPTP XHOME
 END
-
-
 ;=====================================================================
 ; SUBPROGRAMS
 ;=====================================================================
@@ -154,13 +154,12 @@ DEF RobotTurn()
       IF (robotTotal >= ROBOT_STAND) THEN  ; stand
          EXIT
       ENDIF
-      MsgNotify("Place the die back, press confirm")
-      WAIT FOR $IN[3]
-      WAIT FOR NOT $IN[3]                  ; wait for release (edge)
+      MsgNotify("Place the die back")
+      ;WAIT FOR $IN[3]
+      ;WAIT FOR NOT $IN[3]                  ; wait for release (edge)
    ENDFOR
    SPTP XHOME                              ; clear the camera view
 END
-
 ;---------------------------------------------------------------------
 ; HumanTurn : human rolls by hand; 5 s window per roll; $IN[2] = stand.
 ;---------------------------------------------------------------------
@@ -186,7 +185,6 @@ DEF HumanTurn()
       MsgNotify("Roll again")
    ENDLOOP
 END
-
 ;---------------------------------------------------------------------
 ; ReadDie : PHASE 1 returns the next preset value (no camera).
 ;---------------------------------------------------------------------
@@ -221,20 +219,29 @@ DEF ReadDie(val :OUT, ok :OUT)
    ; val = fVal
    ;================================================================
 END
-
 ;---------------------------------------------------------------------
 ; RobotRoll : pick the die at XDICEHOME, carry to the tray, drop it.
 ;---------------------------------------------------------------------
 DEF RobotRoll()
-   SPTP XP1          ; safe height above the dice
-   SLIN XP2          ; down to the dice
+;safe height above the dice
+;FOLD SPTP P1 Vel=100 % PDAT1 Tool[14]:R2_educate_pro_GRIPPER Base[1]:alexi;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSPTP_SB,%P 1:SPTP_SB, 2:P1, 3:, 5:100, 7:PDAT1
+SPTP XP1 WITH $VEL_AXIS[1]= SVEL_JOINT( 100), $TOOL= STOOL2( FP1), $BASE= SBASE( FP1.BASE_NO),$IPO_MODE= SIPO_MODE( FP1.IPO_FRAME), $LOAD= SLOAD( FP1.TOOL_NO), $ACC_AXIS[1]= SACC_JOINT( PPDAT1), $GEAR_JERK[1]= SGEAR_JERK( PPDAT1)
+;ENDFOLD
+;FOLD SLIN P2 Vel=0.6 m/s CPDAT1 Tool[14]:R2_educate_pro_GRIPPER Base[1]:alexi;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSLIN_SB,%P 1:SLIN_SB, 2:P2, 3:, 5:0.6, 7:CPDAT1
+SLIN XP2 WITH $VEL=SVEL_CP( 0.6, , LCPDAT1), $TOOL=STOOL2( FP2), $BASE= SBASE( FP2.BASE_NO),$IPO_MODE=SIPO_MODE( FP2.IPO_FRAME), $LOAD=SLOAD( FP2.TOOL_NO), $ACC=SACC_CP( LCPDAT1), $ORI_TYPE=SORI_TYP( LCPDAT1), $JERK=SJERK( LCPDAT1)
+;ENDFOLD
    GripClose()
-   SLIN XP1          ; back up to safe height
-   SPTP XP3          ; above the tray (already angled)
+            ; back up to safe height
+;FOLD SLIN P1 Vel=0.6 m/s CPDAT2 Tool[14]:R2_educate_pro_GRIPPER Base[1]:alexi;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSLIN_SB,%P 1:SLIN_SB, 2:P1, 3:, 5:0.6, 7:CPDAT2
+SLIN XP1 WITH $VEL=SVEL_CP( 0.6, , LCPDAT2), $TOOL=STOOL2( FP1), $BASE= SBASE( FP1.BASE_NO),$IPO_MODE=SIPO_MODE( FP1.IPO_FRAME), $LOAD=SLOAD( FP1.TOOL_NO), $ACC=SACC_CP( LCPDAT2), $ORI_TYPE=SORI_TYP( LCPDAT2), $JERK=SJERK( LCPDAT2)
+;ENDFOLD
+            ; above the tray (already angled)
+;FOLD SPTP P3 Vel=100 % PDAT2 Tool[14]:R2_educate_pro_GRIPPER Base[1]:alexi;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSPTP_SB,%P 1:SPTP_SB, 2:P3, 3:, 5:100, 7:PDAT2
+SPTP XP3 WITH $VEL_AXIS[1]= SVEL_JOINT( 100), $TOOL= STOOL2( FP3), $BASE= SBASE( FP3.BASE_NO),$IPO_MODE= SIPO_MODE( FP3.IPO_FRAME), $LOAD= SLOAD( FP3.TOOL_NO), $ACC_AXIS[1]= SACC_JOINT( PPDAT2), $GEAR_JERK[1]= SGEAR_JERK( PPDAT2)
+;ENDFOLD
    GripOpen()        ; release -> die drops into the tray
-   SPTP XP1          ; return to safe height, ready for the next die
+             ; return to safe height, ready for the next die
 END
-
 ;---------------------------------------------------------------------
 ; Gripper
 ;---------------------------------------------------------------------
@@ -243,13 +250,11 @@ DEF GripClose()
    $OUT[8] = TRUE
    WAIT SEC 1
 END
-
 DEF GripOpen()
    $OUT[8] = FALSE
    $OUT[7] = TRUE
    WAIT SEC 1
 END
-
 ;---------------------------------------------------------------------
 ; Gestures  -  run from a safe pose (e.g. XHOME)
 ;---------------------------------------------------------------------
@@ -258,7 +263,6 @@ DEF Nod()
    SPTP_REL {A5 -30}
    SPTP_REL {A5 15}
 END
-
 DEF ShakeHead()
    SPTP_REL {A6 25}
    SPTP_REL {A6 -50}

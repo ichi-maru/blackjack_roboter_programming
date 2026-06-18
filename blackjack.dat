@@ -1,7 +1,9 @@
 &ACCESS RVP
+&REL 23
 &PARAM EDITMASK = *
 &PARAM TEMPLATE = C:\KRC\Roboter\Template\vorgabe
-DEFDAT blackjack
+&PARAM DISKPATH = KRC:\R1\Program\G4_AlexiRaphiSafi
+DEFDAT  blackjack
 ;FOLD EXTERNAL DECLARATIONS;%{PE}%MKUKATPBASIS,%CEXT,%VCOMMON,%P
 ;FOLD BASISTECH EXT;%{PE}%MKUKATPBASIS,%CEXT,%VEXT,%P
 EXT  BAS (BAS_COMMAND  :IN,REAL  :IN )
@@ -18,9 +20,9 @@ DECL INT SUCCESS
 ;=====================================================================
 
 ;--- game rules ------------------------------------------------------
-DECL INT TARGET      = 21      ; bust if a total goes above this
-DECL INT ROBOT_STAND = 18      ; robot keeps rolling while total < this
-DECL INT MAX_ROLLS   = 12      ; safety cap (set high; not a game rule)
+DECL INT TARGET=21 ; bust if a total goes above this
+DECL INT ROBOT_STAND=18 ; robot keeps rolling while total < this
+DECL INT MAX_ROLLS=12 ; safety cap (set high; not a game rule)
 
 ;--- running game state ---------------------------------------------
 DECL INT robotTotal
@@ -28,19 +30,24 @@ DECL INT humanTotal
 DECL INT robotDiff
 DECL INT humanDiff
 
-;--- taught positions (TEACH these before running motions) ----------
-; XHOME is the standard system home and already exists.
-DECL E6POS XP1                 ; safe height a few cm ABOVE the dice (PTP, also return point)
-DECL E6POS XP2                 ; dice position where the gripper grips (LIN from XP1)
-DECL E6POS XP3                 ; above the tray, centred, pre-angled (drop point, PTP)
-
 ;=====================================================================
 ; PHASE-1 SIMULATION DATA  (camera disabled)
 ; Both turns pull from this one sequence in call order.
 ; A value of 0 simulates a 'not found' / unreadable die.
 ;=====================================================================
 DECL INT SIM_DICE[20]
-DECL INT SIM_N                 ; how many entries are valid
-DECL INT SIM_IDX               ; next entry to read
-DECL INT LAST_DIE              ; last value handed out (watch in monitor)
+DECL INT SIM_N ; how many entries are valid
+DECL INT SIM_IDX ; next entry to read
+DECL INT LAST_DIE ; last value handed out (watch in monitor)
+DECL BASIS_SUGG_T LAST_BASIS={POINT1[] "P3                      ",POINT2[] "P3                      ",CP_PARAMS[] "CPDAT2                  ",PTP_PARAMS[] "PDAT2                   ",CONT[] "                        ",CP_VEL[] "0.6                     ",PTP_VEL[] "100                     ",SYNC_PARAMS[] "SYNCDAT                 ",SPL_NAME[] "S0                      ",A_PARAMS[] "ADAT0                   "}
+DECL E6POS XP1={X 477.819366,Y 184.488083,Z -0.141752750,A -148.828583,B 88.8387222,C -148.122604,S 2,T 11,E1 0.0,E2 0.0,E3 0.0,E4 0.0,E5 0.0,E6 0.0}
+DECL FDAT FP1={TOOL_NO 14,BASE_NO 1,IPO_FRAME #BASE,POINT2[] " ",TQ_STATE FALSE}
+DECL PDAT PPDAT1={VEL 100.000,ACC 100.000,APO_DIST 100.000,GEAR_JERK 50.0000,EXAX_IGN 0}
+DECL E6POS XP2={X 477.819366,Y 184.488083,Z -39.2193947,A -148.828583,B 88.8387222,C -148.122604,S 2,T 11,E1 0.0,E2 0.0,E3 0.0,E4 0.0,E5 0.0,E6 0.0}
+DECL FDAT FP2={TOOL_NO 14,BASE_NO 1,IPO_FRAME #BASE,POINT2[] " ",TQ_STATE FALSE}
+DECL LDAT LCPDAT1={VEL 2.00000,ACC 100.000,APO_DIST 100.000,APO_FAC 50.0000,AXIS_VEL 100.000,AXIS_ACC 100.000,ORI_TYP #VAR,CIRC_TYP #BASE,JERK_FAC 50.0000,GEAR_JERK 50.0000,EXAX_IGN 0}
+DECL LDAT LCPDAT2={VEL 2.00000,ACC 100.000,APO_DIST 100.000,APO_FAC 50.0000,AXIS_VEL 100.000,AXIS_ACC 100.000,ORI_TYP #VAR,CIRC_TYP #BASE,JERK_FAC 50.0000,GEAR_JERK 50.0000,EXAX_IGN 0}
+DECL E6POS XP3={X 498.145691,Y 310.566223,Z 131.092300,A -179.082733,B 43.3966064,C -178.603012,S 2,T 3,E1 0.0,E2 0.0,E3 0.0,E4 0.0,E5 0.0,E6 0.0}
+DECL FDAT FP3={TOOL_NO 14,BASE_NO 1,IPO_FRAME #BASE,POINT2[] " ",TQ_STATE FALSE}
+DECL PDAT PPDAT2={VEL 100.000,ACC 100.000,APO_DIST 100.000,GEAR_JERK 50.0000,EXAX_IGN 0}
 ENDDAT

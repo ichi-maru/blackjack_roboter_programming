@@ -1,20 +1,11 @@
 &ACCESS RVP
-&REL 23
+&REL 35
 &PARAM EDITMASK = *
 &PARAM TEMPLATE = C:\KRC\Roboter\Template\vorgabe
 &PARAM DISKPATH = KRC:\R1\Program\G4_AlexiRaphiSafi
 DEF blackjack( )
 ;=====================================================================
-; DICE BLACKJACK  -  KUKA KRC4   *** PHASE 1: CAMERA DISABLED ***
-;
-; The camera is replaced by a preset sequence (SIM_DICE in the .dat).
-; All EKI calls are commented out. The real camera code is preserved
-; as comments inside ReadDice() - uncomment it for phase 2.
-;
-; Shared game state + the test sequence live in blackjack.dat.
-;
-; TEACH before running motions: XP1 (above dice), XP2 (dice grip), XP3 (above tray, angled)
-;   (XHOME is the system home and already exists)
+; DICE BLACKJACK  -  KUKA KRC4  
 ;
 ; IO MAP:
 ;   $IN[1]  = switch 1  (TRUE = human goes first)
@@ -42,16 +33,6 @@ humanTotal = 0
 $OUT[1]    = FALSE
 $OUT[2]    = FALSE
 
-;=====================================================================
-; PHASE-1 TEST SEQUENCE  --  edit freely to drive different scenarios.
-; Pulled in CALL ORDER across both turns (depends on who goes first).
-;
-; Default below (robot first): robot draws 6,6,6 -> stands on 18.
-; Then the human draws 5,5,5,2,... and stands when you set $IN[2].
-;
-; Try:  {6,6,4,6,...}  -> robot busts (6,12,16, then 6 = 22)
-;       put a 0 somewhere -> simulates an unreadable die (re-roll)
-;=====================================================================
 SIM_IDX = 1
 SIM_N   = 10
 SIM_DICE[1]  = 6
@@ -66,14 +47,17 @@ SIM_DICE[9]  = 4
 SIM_DICE[10] = 1
 
 GripOpen()
-SPTP XHOME
-
-;--- camera link (DISABLED for phase 1) ------------------------------
-; RET = EKI_INIT("benjamin")
-; RET = EKI_OPEN("benjamin")
+;FOLD PTP HOME  Vel= 100 % DEFAULT;%{PE}%MKUKATPBASIS,%CMOVE,%VPTP,%P 1:PTP, 2:HOME, 3:, 5:100, 7:DEFAULT
+$BWDSTART = FALSE
+PDAT_ACT=PDEFAULT
+FDAT_ACT=FHOME
+BAS (#PTP_PARAMS,100 )
+$H_POS=XHOME
+PTP  XHOME
+;ENDFOLD
 
 ;--- decide order (switch 1) -----------------------------------------
-IF $IN[1] THEN ;if switch 1 true, Human starts first, else robot starts
+IF $IN[1] THEN
    HumanTurn()
    RobotTurn()
 ELSE
@@ -84,36 +68,48 @@ ENDIF
 ;=====================================================================
 ; RESULT  -  resolve busts FIRST, then compare distance from 21
 ;=====================================================================
-robotDiff = TARGET - robotTotal      ; TARGET = 21 
+robotDiff = TARGET - robotTotal      ; <0 = bust
 humanDiff = TARGET - humanTotal
 
 IF (robotDiff < 0) AND (humanDiff < 0) THEN
    MsgNotify("Both bust")
-   $OUT[1] = TRUE
-   $OUT[2] = TRUE
+   MsgNotify("Human score: %1","Human",humanTotal)
+   MsgNotify("Robot score: %1","Robot",robotTotal)
+   ;$OUT[1] = TRUE
+   ;$OUT[2] = TRUE
 ELSE
-   IF (robotDiff < 0) THEN                 ; only robot bust -> robot auto loses
+   IF (robotDiff < 0) THEN                 ; only robot bust -> robot loses
       MsgNotify("Robot bust - human wins")
-      $OUT[1] = TRUE ;LED1 will on, human wins
+      MsgNotify("Human score: %1","Human",humanTotal)
+      MsgNotify("Robot score: %1","Robot",robotTotal)
+      $OUT[1] = TRUE ;led 1 on
       ShakeHead()
    ELSE
-      IF (humanDiff < 0) THEN              ; only human bust -> robot auto wins
+      IF (humanDiff < 0) THEN              ; only human bust -> robot wins
          MsgNotify("Human bust - robot wins")
-         $OUT[2] = TRUE ;LED2 will on, robot wins
+         MsgNotify("Human score: %1","Human",humanTotal)
+         MsgNotify("Robot score: %1","Robot",robotTotal)
+         $OUT[2] = TRUE  ;led 2 on
          Nod()
       ELSE
          IF (robotDiff > humanDiff) THEN   ; robot further from 21 -> loses
             MsgNotify("Human wins")
-            $OUT[1] = TRUE ;LED1 will on, human wins
+            MsgNotify("Human score: %1","Human",humanTotal)
+            MsgNotify("Robot score: %1","Robot",robotTotal)
+            $OUT[1] = TRUE
             ShakeHead()
          ELSE
             IF (robotDiff < humanDiff) THEN ; robot closer to 21 -> wins
                MsgNotify("Robot wins")
-               $OUT[2] = TRUE ;LED2 will on, robot wins
+               MsgNotify("Human score: %1","Human",humanTotal)
+               MsgNotify("Robot score: %1","Robot",robotTotal)
+               $OUT[2] = TRUE
                Nod()
             ELSE                            ; equal -> draw
                MsgNotify("Draw")
-               $OUT[1] = TRUE ; both LED will turn on
+               MsgNotify("Human score: %1","Human",humanTotal)
+               MsgNotify("Robot score: %1","Robot",robotTotal)
+               $OUT[1] = TRUE  ;led 1 and 2 on
                $OUT[2] = TRUE
             ENDIF
          ENDIF
@@ -121,11 +117,14 @@ ELSE
    ENDIF
 ENDIF
 
-;--- camera link (DISABLED for phase 1) ------------------------------
-; RET = EKI_CLOSE("benjamin")
-; RET = EKI_CLEAR("benjamin")
-
-SPTP XHOME
+;FOLD PTP HOME  Vel= 100 % DEFAULT;%{PE}%MKUKATPBASIS,%CMOVE,%VPTP,%P 1:PTP, 2:HOME, 3:, 5:100, 7:DEFAULT
+$BWDSTART = FALSE
+PDAT_ACT=PDEFAULT
+FDAT_ACT=FHOME
+BAS (#PTP_PARAMS,100 )
+$H_POS=XHOME
+PTP  XHOME
+;ENDFOLD
 END
 ;=====================================================================
 ; SUBPROGRAMS
@@ -136,112 +135,123 @@ END
 ;   Human returns the die to XDICEHOME and presses $IN[3] between rolls.
 ;---------------------------------------------------------------------
 DEF RobotTurn()
-   DECL INT  i, v
+   DECL INT  i
+   DECL REAL v
    DECL BOOL ok
-   MsgNotify("Robot turn")
-   FOR i = 1 TO MAX_ROLLS ; maxrolls = 12
-      RobotRoll()                 ; pick from XDICEHOME, drop in tray
-      WAIT SEC 1                ; let the die settle
+   ;MsgNotify("Robot turn")
+   FOR i = 1 TO MAX_ROLLS
+      RobotRoll()                          ; pick from XDICEHOME, drop in tray
+      WAIT SEC 0.5                         ; let the die settle
       ReadDice(v, ok)
       IF ok THEN
          robotTotal = robotTotal + v
-         ShowTotal("Robot total", robotTotal)      ; <-- add this
+         MsgNotify("Robot total: %1","Robot",robotTotal)
       ELSE
          MsgNotify("Die not read - re-rolling")
       ENDIF
-      IF (TARGET - robotTotal < 0) THEN    ; bust, sum of the robot dice value is over 21, exit loop
+      IF (TARGET - robotTotal < 0) THEN    ; bust
          EXIT
       ENDIF
-      IF (robotTotal >= ROBOT_STAND) THEN  ; stand, meaning robot is satisfied with the rolls
+      IF (robotTotal >= ROBOT_STAND) THEN  ; stand
          EXIT
       ENDIF
       MsgNotify("Place the die back")
-      WAIT SEC 3                 ; wait for the dice reset by user
+      ;WAIT FOR $IN[3]
+      ;WAIT FOR NOT $IN[3]                  ; wait for release (edge)
    ENDFOR
-   ShowTotal("Robot final", robotTotal)
-   SPTP XHOME                              ; clear the camera view
+   ;FOLD PTP HOME  Vel= 100 % DEFAULT;%{PE}%MKUKATPBASIS,%CMOVE,%VPTP,%P 1:PTP, 2:HOME, 3:, 5:100, 7:DEFAULT
+$BWDSTART = FALSE
+PDAT_ACT=PDEFAULT
+FDAT_ACT=FHOME
+BAS (#PTP_PARAMS,100 )
+$H_POS=XHOME
+PTP  XHOME
+;ENDFOLD             ; clear the camera view
 END
 ;---------------------------------------------------------------------
 ; HumanTurn : human rolls by hand; 5 s window per roll; $IN[2] = stand.
 ;---------------------------------------------------------------------
 DEF HumanTurn()
-   DECL INT  v
+   DECL REAL  v
    DECL BOOL ok
    MsgNotify("Human turn")
    LOOP
       MsgNotify("You have 5 seconds to roll")
-      WAIT SEC 5                           
+      WAIT SEC 5                           ; shorten to 1 for faster desk tests
+      HALT
       ReadDice(v, ok)
       IF ok THEN
          humanTotal = humanTotal + v
-         ShowTotal("Human total", humanTotal)
+         MsgNotify("Human total: %1","Human",humanTotal)
       ELSE
          MsgNotify("Could not read - roll again")
       ENDIF
-      IF (TARGET - humanTotal < 0) THEN    ; bust -> ends turn
+      IF (TARGET - humanTotal < 0) THEN    ; bust -> turn ends
          EXIT
       ENDIF
-      IF $IN[2] THEN                        ; switch 2 = stand, meaning, user satisfied with the rolls
+      IF $IN[2] THEN                        ; switch 2 = stand
          EXIT
       ENDIF
       MsgNotify("Roll again")
    ENDLOOP
-   ShowTotal("Human total", humanTotal)
 END
-;---------------------------------------------------------------------
-; ReadDice : PHASE 1 returns the next preset value (no camera).
-;---------------------------------------------------------------------
-DEF ReadDice(val :OUT, ok :OUT)
-   DECL INT  val
+
+
+DEF ReadDice(NDICE :OUT, ok :OUT)
+   DECL REAL NDICE
    DECL BOOL ok
-
-   ;=== PHASE-1 SIMULATION =========================================
-   IF (SIM_IDX > SIM_N) THEN
-      val = 0
-      ok  = FALSE
-      MsgNotify("SIM: sequence exhausted (not found)")
+   
+   ;ANFANG KOMMUNIKATION MIT KAMERA DURCH .XML-DATEI
+   RET1=EKI_INIT("blackjack")
+   RET1=EKI_OPEN("blackjack")
+   NDICE=100
+   RET1 = EKI_ClearBuffer("blackjack","Sensor/Result/Ndice")
+   SEND = EKI_Send("blackjack","Robot")
+   WHILE (RET1.Buff==0)
+      WAIT SEC 0.1
+      RET1 = EKI_CheckBuffer("blackjack","Sensor/Result/Ndice")
+   ENDWHILE
+   
+   IF RET1.Buff>0 THEN
+      RET1 = EKI_GetReal("blackjack","Sensor/Result/Ndice",NDICE)
+      MsgNotify("Value detected : %1","Camera",NDICE)
+      ok=TRUE
    ELSE
-      val     = SIM_DICE[SIM_IDX]
-      SIM_IDX = SIM_IDX + 1
-      ok      = (val >= 1) AND (val <= 6)   ; a 0 simulates 'not found'
+      MsgNotify("Timeout : no answer from camera","Camera",0)
+      ok=FALSE
    ENDIF
-   LAST_DIE = val                           ; watch this in the monitor
-   ;================================================================
+   
+   RET1 = EKI_CLOSE("blackjack")
+   RET1 = EKI_CLEAR("blackjack")
+   ;ENDE KOMMUNIKATION MIT KAMERA
 
-   ;=== PHASE-2 REAL CAMERA CODE (uncomment, and re-enable EKI in main)
-   ; DECL EKI_STATUS R
-   ; DECL REAL fFound, fVal
-   ; R = EKI_ClearBuffer("benjamin", "Sensor")
-   ; R = EKI_SEND("benjamin", "Dummynachricht>")
-   ; REPEAT
-   ;    R = EKI_CheckBuffer("benjamin", "Sensor/Result/value")
-   ; UNTIL (R.Buff > 0)
-   ; R = EKI_GetReal("benjamin", "Sensor/Result/found", fFound)
-   ; R = EKI_GetReal("benjamin", "Sensor/Result/value", fVal)
-   ; ok  = (fFound > 0.5) AND (fVal >= 0.5) AND (fVal <= 6.5)
-   ; val = fVal
-   ;================================================================
 END
 ;---------------------------------------------------------------------
-; RobotRoll : pick the die at XDICEHOME, carry to the tray, drop it.
+; RobotRoll : pick the dice at XDICEHOME, carry to the tray, drop it.
 ;---------------------------------------------------------------------
 DEF RobotRoll()
-;safe height above the dice
-;FOLD SPTP P1 Vel=100 % PDAT1 Tool[14]:R2_educate_pro_GRIPPER Base[1]:alexi;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSPTP_SB,%P 1:SPTP_SB, 2:P1, 3:, 5:100, 7:PDAT1
-SPTP XP1 WITH $VEL_AXIS[1]= SVEL_JOINT( 100), $TOOL= STOOL2( FP1), $BASE= SBASE( FP1.BASE_NO),$IPO_MODE= SIPO_MODE( FP1.IPO_FRAME), $LOAD= SLOAD( FP1.TOOL_NO), $ACC_AXIS[1]= SACC_JOINT( PPDAT1), $GEAR_JERK[1]= SGEAR_JERK( PPDAT1)
+;FOLD SPTP P1 CONT Vel=100 % PDAT3 Tool[14]:R2_educate_pro_GRIPPER Base[1]:ALEXIRAPHISAFI;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSPTP_SB,%P 1:SPTP_SB, 2:P1, 3:C_DIS, 5:100, 7:PDAT3
+SPTP XP1 WITH $VEL_AXIS[1]= SVEL_JOINT( 100), $TOOL= STOOL2( FP1), $BASE= SBASE( FP1.BASE_NO),$IPO_MODE= SIPO_MODE( FP1.IPO_FRAME), $LOAD= SLOAD( FP1.TOOL_NO), $ACC_AXIS[1]= SACC_JOINT( PPDAT3), $APO= SAPO_PTP( PPDAT3), $GEAR_JERK[1]= SGEAR_JERK( PPDAT3) C_SPL
 ;ENDFOLD
-;FOLD SLIN P2 Vel=0.6 m/s CPDAT1 Tool[14]:R2_educate_pro_GRIPPER Base[1]:alexi;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSLIN_SB,%P 1:SLIN_SB, 2:P2, 3:, 5:0.6, 7:CPDAT1
-SLIN XP2 WITH $VEL=SVEL_CP( 0.6, , LCPDAT1), $TOOL=STOOL2( FP2), $BASE= SBASE( FP2.BASE_NO),$IPO_MODE=SIPO_MODE( FP2.IPO_FRAME), $LOAD=SLOAD( FP2.TOOL_NO), $ACC=SACC_CP( LCPDAT1), $ORI_TYPE=SORI_TYP( LCPDAT1), $JERK=SJERK( LCPDAT1)
+;safe height above the dice
+;FOLD SLIN P2 CONT Vel=1 m/s CPDAT1 Tool[14]:R2_educate_pro_GRIPPER Base[1]:ALEXIRAPHISAFI;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSLIN_SB,%P 1:SLIN_SB, 2:P2, 3:C_SPL, 5:1, 7:CPDAT1
+SLIN XP2 WITH $VEL=SVEL_CP( 1, , LCPDAT1), $TOOL=STOOL2( FP2), $BASE= SBASE( FP2.BASE_NO),$IPO_MODE=SIPO_MODE( FP2.IPO_FRAME), $LOAD=SLOAD( FP2.TOOL_NO), $ACC=SACC_CP( LCPDAT1), $APO=SAPO( LCPDAT1), $ORI_TYPE=SORI_TYP( LCPDAT1), $JERK=SJERK( LCPDAT1) C_SPL
 ;ENDFOLD
    GripClose()
-;FOLD SLIN P1 Vel=0.6 m/s CPDAT2 Tool[14]:R2_educate_pro_GRIPPER Base[1]:alexi;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSLIN_SB,%P 1:SLIN_SB, 2:P1, 3:, 5:0.6, 7:CPDAT2
-SLIN XP1 WITH $VEL=SVEL_CP( 0.6, , LCPDAT2), $TOOL=STOOL2( FP1), $BASE= SBASE( FP1.BASE_NO),$IPO_MODE=SIPO_MODE( FP1.IPO_FRAME), $LOAD=SLOAD( FP1.TOOL_NO), $ACC=SACC_CP( LCPDAT2), $ORI_TYPE=SORI_TYP( LCPDAT2), $JERK=SJERK( LCPDAT2)
-;ENDFOLD ; back up to safe height
-;FOLD SPTP P3 Vel=100 % PDAT2 Tool[14]:R2_educate_pro_GRIPPER Base[1]:alexi;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSPTP_SB,%P 1:SPTP_SB, 2:P3, 3:, 5:100, 7:PDAT2
-SPTP XP3 WITH $VEL_AXIS[1]= SVEL_JOINT( 100), $TOOL= STOOL2( FP3), $BASE= SBASE( FP3.BASE_NO),$IPO_MODE= SIPO_MODE( FP3.IPO_FRAME), $LOAD= SLOAD( FP3.TOOL_NO), $ACC_AXIS[1]= SACC_JOINT( PPDAT2), $GEAR_JERK[1]= SGEAR_JERK( PPDAT2)
-;ENDFOLD ; above the tray (already angled)
-   GripOpen()        ; release -> dice drops into the tray
-SPTP_REL {A1 15}; move out of the camera sight
+            ; back up to safe height
+;FOLD SLIN P1 CONT Vel=1 m/s CPDAT2 Tool[14]:R2_educate_pro_GRIPPER Base[1]:ALEXIRAPHISAFI;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSLIN_SB,%P 1:SLIN_SB, 2:P1, 3:C_SPL, 5:1, 7:CPDAT2
+SLIN XP1 WITH $VEL=SVEL_CP( 1, , LCPDAT2), $TOOL=STOOL2( FP1), $BASE= SBASE( FP1.BASE_NO),$IPO_MODE=SIPO_MODE( FP1.IPO_FRAME), $LOAD=SLOAD( FP1.TOOL_NO), $ACC=SACC_CP( LCPDAT2), $APO=SAPO( LCPDAT2), $ORI_TYPE=SORI_TYP( LCPDAT2), $JERK=SJERK( LCPDAT2) C_SPL
+;ENDFOLD
+            ; above the tray (already angled)
+; Point 3 has to be teached
+;FOLD SPTP P3 CONT Vel=100 % PDAT4 Tool[14]:R2_educate_pro_GRIPPER Base[1]:ALEXIRAPHISAFI;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSPTP_SB,%P 1:SPTP_SB, 2:P3, 3:C_DIS, 5:100, 7:PDAT4
+SPTP XP3 WITH $VEL_AXIS[1]= SVEL_JOINT( 100), $TOOL= STOOL2( FP3), $BASE= SBASE( FP3.BASE_NO),$IPO_MODE= SIPO_MODE( FP3.IPO_FRAME), $LOAD= SLOAD( FP3.TOOL_NO), $ACC_AXIS[1]= SACC_JOINT( PPDAT4), $APO= SAPO_PTP( PPDAT4), $GEAR_JERK[1]= SGEAR_JERK( PPDAT4) C_SPL
+;ENDFOLD
+   GripOpen()        ; release -> die drops into the tray
+;FOLD SPTP P4 Vel=100 % PDAT5 Tool[14]:R2_educate_pro_GRIPPER Base[1]:ALEXIRAPHISAFI;%{PE}%R 8.3.44,%MKUKATPBASIS,%CSPLINE,%VSPTP_SB,%P 1:SPTP_SB, 2:P4, 3:, 5:100, 7:PDAT5
+SPTP XP4 WITH $VEL_AXIS[1]= SVEL_JOINT( 100), $TOOL= STOOL2( FP4), $BASE= SBASE( FP4.BASE_NO),$IPO_MODE= SIPO_MODE( FP4.IPO_FRAME), $LOAD= SLOAD( FP4.TOOL_NO), $ACC_AXIS[1]= SACC_JOINT( PPDAT5), $GEAR_JERK[1]= SGEAR_JERK( PPDAT5)
+;ENDFOLD
+             ; return to safe height, ready for the next die
 END
 ;---------------------------------------------------------------------
 ; Gripper
@@ -257,7 +267,7 @@ DEF GripOpen()
    WAIT SEC 1
 END
 ;---------------------------------------------------------------------
-; Gestures  -  run from a safe pose (e.g. XHOME)
+; Gestures  -  run from a safe pose
 ;---------------------------------------------------------------------
 DEF Nod()
    SPTP_REL {A5 15}
@@ -268,14 +278,4 @@ DEF ShakeHead()
    SPTP_REL {A6 25}
    SPTP_REL {A6 -50}
    SPTP_REL {A6 25}
-END
-DEF ShowTotal(prefix[] :IN, value :IN)
-   DECL CHAR prefix[]
-   DECL INT value
-   DECL CHAR text[80]
-   DECL STATE_T stat
-   DECL INT off
-   off = 0
-   SWRITE(text[], stat, off, "%s = %d", prefix[], value)
-   MsgNotify(text[])
 END

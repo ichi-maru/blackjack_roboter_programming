@@ -1,5 +1,5 @@
 &ACCESS RVP
-&REL 23
+&REL 35
 &PARAM EDITMASK = *
 &PARAM TEMPLATE = C:\KRC\Roboter\Template\vorgabe
 &PARAM DISKPATH = KRC:\R1\Program\G4_AlexiRaphiSafi
@@ -16,38 +16,45 @@ DECL INT SUCCESS
 
 ;=====================================================================
 ; MODULE-GLOBAL DATA
-; (must live here, not in the .src DEF, so the subprograms can see it)
 ;=====================================================================
 
 ;--- game rules ------------------------------------------------------
-DECL INT TARGET=21 ; bust if a total goes above this
-DECL INT ROBOT_STAND=18 ; robot keeps rolling while total < this
-DECL INT MAX_ROLLS=12 ; safety cap (set high; not a game rule)
+DECL INT TARGET=11 ; bust if a total goes above this
+DECL INT ROBOT_STAND=8 ; robot keeps rolling while total < this
+DECL INT MAX_ROLLS=6 ; safety cap (set high; not a game rule)
 
 ;--- running game state ---------------------------------------------
-DECL INT robotTotal
-DECL INT humanTotal
-DECL INT robotDiff
-DECL INT humanDiff
+DECL REAL robotTotal
+DECL REAL humanTotal
+DECL REAL robotDiff
+DECL REAL humanDiff
+
+;--- camera ---------------------------------------------
+DECL EKI_STATUS RET1,SEND
 
 ;=====================================================================
 ; PHASE-1 SIMULATION DATA  (camera disabled)
 ; Both turns pull from this one sequence in call order.
 ; A value of 0 simulates a 'not found' / unreadable die.
 ;=====================================================================
-DECL INT SIM_DICE[20] ;phase one declaration
-DECL INT SIM_N ; how many entries are valid, phase 1
-DECL INT SIM_IDX ; next entry to read, phase 1
+DECL INT SIM_DICE[20]
+DECL INT SIM_N ; how many entries are valid
+DECL INT SIM_IDX ; next entry to read
 DECL INT LAST_DIE ; last value handed out (watch in monitor)
-DECL BASIS_SUGG_T LAST_BASIS={POINT1[] "P3                      ",POINT2[] "P3                      ",CP_PARAMS[] "CPDAT2                  ",PTP_PARAMS[] "PDAT2                   ",CONT[] "                        ",CP_VEL[] "0.6                     ",PTP_VEL[] "100                     ",SYNC_PARAMS[] "SYNCDAT                 ",SPL_NAME[] "S0                      ",A_PARAMS[] "ADAT0                   "}
-DECL E6POS XP1={X 477.819366,Y 184.488083,Z -0.141752750,A -148.828583,B 88.8387222,C -148.122604,S 2,T 11,E1 0.0,E2 0.0,E3 0.0,E4 0.0,E5 0.0,E6 0.0}
+DECL BASIS_SUGG_T LAST_BASIS={POINT1[] "P4                      ",POINT2[] "P4                      ",CP_PARAMS[] "CPDAT2                  ",PTP_PARAMS[] "PDAT5                   ",CONT[] "                        ",CP_VEL[] "1                       ",PTP_VEL[] "100                     ",SYNC_PARAMS[] "SYNCDAT                 ",SPL_NAME[] "S0                      ",A_PARAMS[] "ADAT0                   "}
+DECL E6POS XP1={X -18.4344845,Y 134.282730,Z 37.3374252,A -137.895737,B 89.0456772,C -47.7921295,S 2,T 11,E1 0.0,E2 0.0,E3 0.0,E4 0.0,E5 0.0,E6 0.0}
 DECL FDAT FP1={TOOL_NO 14,BASE_NO 1,IPO_FRAME #BASE,POINT2[] " ",TQ_STATE FALSE}
 DECL PDAT PPDAT1={VEL 100.000,ACC 100.000,APO_DIST 100.000,GEAR_JERK 50.0000,EXAX_IGN 0}
-DECL E6POS XP2={X 477.819366,Y 184.488083,Z -39.2193947,A -148.828583,B 88.8387222,C -148.122604,S 2,T 11,E1 0.0,E2 0.0,E3 0.0,E4 0.0,E5 0.0,E6 0.0}
+DECL PDAT PPDAT2={VEL 100.000,ACC 100.000,APO_DIST 100.000,GEAR_JERK 50.0000,EXAX_IGN 0}
+DECL PDAT PPDAT3={VEL 100.000,ACC 100.000,APO_DIST 100.000,APO_MODE #CDIS,GEAR_JERK 50.0000,EXAX_IGN 0}
+DECL E6POS XP2={X -18.4344845,Y 134.282730,Z -39.1467361,A -137.895737,B 89.0456772,C -47.7921295,S 2,T 11,E1 0.0,E2 0.0,E3 0.0,E4 0.0,E5 0.0,E6 0.0}
 DECL FDAT FP2={TOOL_NO 14,BASE_NO 1,IPO_FRAME #BASE,POINT2[] " ",TQ_STATE FALSE}
 DECL LDAT LCPDAT1={VEL 2.00000,ACC 100.000,APO_DIST 100.000,APO_FAC 50.0000,AXIS_VEL 100.000,AXIS_ACC 100.000,ORI_TYP #VAR,CIRC_TYP #BASE,JERK_FAC 50.0000,GEAR_JERK 50.0000,EXAX_IGN 0}
 DECL LDAT LCPDAT2={VEL 2.00000,ACC 100.000,APO_DIST 100.000,APO_FAC 50.0000,AXIS_VEL 100.000,AXIS_ACC 100.000,ORI_TYP #VAR,CIRC_TYP #BASE,JERK_FAC 50.0000,GEAR_JERK 50.0000,EXAX_IGN 0}
-DECL E6POS XP3={X 498.145691,Y 310.566223,Z 131.092300,A -179.082733,B 43.3966064,C -178.603012,S 2,T 3,E1 0.0,E2 0.0,E3 0.0,E4 0.0,E5 0.0,E6 0.0}
+DECL E6POS XP3={X 101.859016,Y 95.4870,Z 114.526337,A 97.6730118,B 59.1546593,C -173.340652,S 2,T 3,E1 0.0,E2 0.0,E3 0.0,E4 0.0,E5 0.0,E6 0.0}
 DECL FDAT FP3={TOOL_NO 14,BASE_NO 1,IPO_FRAME #BASE,POINT2[] " ",TQ_STATE FALSE}
-DECL PDAT PPDAT2={VEL 100.000,ACC 100.000,APO_DIST 100.000,GEAR_JERK 50.0000,EXAX_IGN 0}
+DECL PDAT PPDAT4={VEL 100.000,ACC 100.000,APO_DIST 100.000,APO_MODE #CDIS,GEAR_JERK 50.0000,EXAX_IGN 0}
+DECL E6POS XP4={X -71.4263611,Y 254.402618,Z 74.9102859,A -172.996246,B 89.0460663,C -47.7734947,S 2,T 11,E1 0.0,E2 0.0,E3 0.0,E4 0.0,E5 0.0,E6 0.0}
+DECL FDAT FP4={TOOL_NO 14,BASE_NO 1,IPO_FRAME #BASE,POINT2[] " ",TQ_STATE FALSE}
+DECL PDAT PPDAT5={VEL 100.000,ACC 100.000,APO_DIST 100.000,GEAR_JERK 50.0000,EXAX_IGN 0}
 ENDDAT

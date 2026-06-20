@@ -1,0 +1,25 @@
+<ETHERNETKRL>
+   <CONFIGURATION>
+      <EXTERNAL>
+         <IP>10.181.116.75</IP>
+         <PORT>3000</PORT>
+      </EXTERNAL>
+      <INTERNAL>
+         <ENVIRONMENT>Program</ENVIRONMENT>
+         <BUFFERING Limit="10" Mode="FIFO" />
+         <BUFFSIZE Limit="16384" />
+         <TIMEOUT Connect="15000" />
+         <MESSAGES Logging="warning" Display="disabled" />
+      </INTERNAL>
+   </CONFIGURATION>
+   <RECEIVE>
+      <XML>
+         <ELEMENT Type="REAL" Tag="Sensor/Result/Ndice" />
+      </XML>
+   </RECEIVE>
+   <SEND>
+      <XML>
+         <ELEMENT Tag="Robot/RequestResult" />
+      </XML>
+   </SEND>
+</ETHERNETKRL>
